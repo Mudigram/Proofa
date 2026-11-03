@@ -79,6 +79,7 @@ export interface InvoiceData {
     deliveryInfo?: DeliveryInfo;
     terms?: string;
     signatureUrl?: string;
+    amount?: number;
 }
 
 /** Order summary form data */

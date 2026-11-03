@@ -585,7 +585,23 @@ export default function OrderForm() {
                     <StaggerItem>
                         <div className="flex flex-col gap-4 mt-4">
                             <button
-                                onClick={() => handleModeSwitch("preview")}
+                                onClick={async () => {
+                                    if (validate()) {
+                                        const updatedData = { ...formData, totalAmount: total, status: formData.status || "Pending" };
+                                        const doc = await saveDocument(
+                                            updatedData,
+                                            "order",
+                                            (searchParams.get("template") as any) || "minimalist",
+                                            user?.id ?? null,
+                                            profile?.teamOwnerId ?? user?.id ?? null,
+                                            isPro,
+                                            profile?.defaultCurrency || "NGN",
+                                            currentDocId || undefined
+                                        );
+                                        setCurrentDocId(doc.id);
+                                        handleModeSwitch("preview");
+                                    }
+                                }}
                                 className="w-full bg-primary-500 text-white font-bold py-5 rounded-2xl shadow-xl shadow-primary-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-3">
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                                     <polyline points="21 8 21 21 3 21 3 8" />

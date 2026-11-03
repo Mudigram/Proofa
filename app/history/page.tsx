@@ -36,7 +36,8 @@ export default function HistoryPage() {
         }
 
         try {
-            const cloudDocs = await fetchCloudHistory(user.id);
+            const targetOwnerId = profile?.teamOwnerId || user.id;
+            const cloudDocs = await fetchCloudHistory(targetOwnerId);
             // Merge local and cloud documents, avoiding duplicates
             const map = new Map<string, SavedDocument>();
             localDocs.forEach(d => map.set(d.id, d));
@@ -53,7 +54,7 @@ export default function HistoryPage() {
         } finally {
             setIsLoading(false);
         }
-    }, [user]);
+    }, [user, profile]);
 
     useEffect(() => {
         loadHistory();

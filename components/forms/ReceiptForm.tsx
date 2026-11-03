@@ -637,7 +637,7 @@ export default function ReceiptForm() {
                                 onClick={async () => {
                                     if (validate()) {
                                         const updatedData = { ...formData, amount: total };
-                                        await saveDocument(
+                                        const doc = await saveDocument(
                                             updatedData,
                                             "receipt",
                                             (searchParams.get("template") as any) || "minimalist",
@@ -647,6 +647,7 @@ export default function ReceiptForm() {
                                             profile?.defaultCurrency || "NGN",
                                             currentDocId || undefined
                                         );
+                                        setCurrentDocId(doc.id);
                                         setMode("preview");
                                     }
                                 }}

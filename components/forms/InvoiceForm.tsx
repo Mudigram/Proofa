@@ -650,7 +650,23 @@ export default function InvoiceForm() {
                     <StaggerItem>
                         <div className="flex flex-col gap-4 mt-6">
                             <button
-                                onClick={() => handleModeSwitch("preview")}
+                                onClick={async () => {
+                                    if (validate()) {
+                                        const updatedData = { ...formData, amount: total, status: formData.status || "Due" };
+                                        const doc = await saveDocument(
+                                            updatedData,
+                                            "invoice",
+                                            (searchParams.get("template") as any) || "minimalist",
+                                            user?.id ?? null,
+                                            profile?.teamOwnerId ?? user?.id ?? null,
+                                            isPro,
+                                            profile?.defaultCurrency || "NGN",
+                                            currentDocId || undefined
+                                        );
+                                        setCurrentDocId(doc.id);
+                                        handleModeSwitch("preview");
+                                    }
+                                }}
                                 className="w-full bg-primary-500 text-white font-black py-5 rounded-2xl shadow-xl shadow-primary-500/20 active:scale-[0.98] transition-all flex items-center justify-center gap-3 group"
                             >
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

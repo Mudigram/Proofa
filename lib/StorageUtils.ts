@@ -182,6 +182,7 @@ export async function saveDocument(
 
     // Ensure amount is synced on the data object before saving
     const computedAmount = extractAmount(data, type);
+    (data as any).amount = computedAmount;
     if (type === "receipt") {
         (data as ReceiptData).amount = computedAmount;
     } else if (type === "order") {
@@ -256,7 +257,26 @@ export async function saveDocument(
     } catch {}
 
     // ── 2. Save to Supabase for Pro + Business users ──────────────────────────
-    if (isPro && userId && ownerId) {
+    let effectiveIsPro = isPro;
+    if (!effectiveIsPro && typeof window !== "undefined") {
+        try {
+            const cached = localStorage.getItem("proofa_cached_profile");
+            if (cached) {
+                const parsed = JSON.parse(cached);
+                if (
+                    parsed.isBusiness ||
+                    parsed.subscriptionPlan === "business" ||
+                    parsed.subscriptionPlan === "pro" ||
+                    parsed.subscription_plan === "business" ||
+                    parsed.subscription_plan === "pro"
+                ) {
+                    effectiveIsPro = true;
+                }
+            }
+        } catch {}
+    }
+
+    if (effectiveIsPro && userId && ownerId) {
         const amount = computedAmount;
         const customer = extractCustomer(data, type);
 

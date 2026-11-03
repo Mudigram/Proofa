@@ -292,17 +292,43 @@ export async function saveDocumentToCloud(params: {
         customer_name: params.customerName ?? null,
         customer_phone: params.customerPhone ?? null,
         data: params.data,
-        updated_at: new Date().toISOString(),
     };
 
     if (params.id) {
         payload.id = params.id;
     }
 
-    const { error } = await supabase.from("documents").upsert(payload);
+    // 1. Try client-side direct upsert via Supabase client first
+    try {
+        const { error } = await supabase.from("documents").upsert(payload);
+        if (!error) return true;
+        console.warn("[Dashboard] Client direct save failed, trying API fallback:", error.message);
+    } catch (e) {
+        console.warn("[Dashboard] Client direct save threw, trying API fallback:", e);
+    }
 
-    if (error) console.error("[Dashboard] Cloud save failed:", error);
-    return !error;
+    // 2. Resilient fallback: server-side API endpoint with admin privileges
+    // Handles team members, cross-account owner_id, and session refresh edge cases
+    try {
+        const session = (await supabase.auth.getSession()).data.session;
+        const res = await fetch("/api/documents/save", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+            },
+            body: JSON.stringify(params),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.success) {
+            return true;
+        }
+        console.error("[Dashboard] Cloud save API fallback failed:", json.error || res.statusText);
+        return false;
+    } catch (apiErr) {
+        console.error("[Dashboard] Cloud save API request failed:", apiErr);
+        return false;
+    }
 }
 
 /** Soft deletes a document in Supabase by setting deleted_at timestamp */
