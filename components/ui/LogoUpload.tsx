@@ -3,12 +3,14 @@
 import React, { useRef, useState } from "react";
 import Image from "next/image";
 import { useProGate } from "@/hooks/useProGate";
-import { Crown, AlertTriangle } from "lucide-react";
+import { Crown, AlertTriangle, SlidersHorizontal, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "./Toast";
 import { BrandLogo } from "./BrandLogo";
 import { Modal } from "./Modal";
+import { LogoAdjustModal } from "./LogoAdjustModal";
+import { resizeAndCompressImage } from "@/lib/imageUtils";
 
 interface LogoUploadProps {
     value?: string;
@@ -21,7 +23,12 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
     const { isPro, gate } = useProGate();
     const { profile } = useAuth();
     const { showToast } = useToast();
+
     const [isConfirmRemoveOpen, setIsConfirmRemoveOpen] = useState(false);
+    const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
+    const [adjustSource, setAdjustSource] = useState<string | null>(null);
+    const [isProcessing, setIsProcessing] = useState(false);
+
     const businessName = profile?.businessName || "Your Business";
 
     const handleClick = () => {
@@ -39,21 +46,38 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
         fileInputRef.current?.click();
     };
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        // Restrict size to 2MB
-        if (file.size > 2 * 1024 * 1024) {
-            showToast("Logo must be less than 2MB", "error");
+        // Reset input value so re-selecting same file fires onChange
+        e.target.value = "";
+
+        // Restrict raw upload to 10MB
+        if (file.size > 10 * 1024 * 1024) {
+            showToast("Logo must be less than 10MB", "error");
             return;
         }
 
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            onChange(reader.result as string);
-        };
-        reader.readAsDataURL(file);
+        try {
+            setIsProcessing(true);
+            // Downscale to a clean receipt-ready 600px frame (<150KB)
+            const compressed = await resizeAndCompressImage(file, 600);
+            setAdjustSource(compressed);
+            setIsAdjustModalOpen(true);
+        } catch (err) {
+            console.error("[LogoUpload] processing failed:", err);
+            showToast("Failed to process image", "error");
+        } finally {
+            setIsProcessing(false);
+        }
+    };
+
+    const handleOpenAdjuster = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!value) return;
+        setAdjustSource(value);
+        setIsAdjustModalOpen(true);
     };
 
     const handleRemoveClick = (e: React.MouseEvent) => {
@@ -64,6 +88,12 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
     const confirmRemove = () => {
         onChange(undefined);
         setIsConfirmRemoveOpen(false);
+        showToast("Logo removed", "info");
+    };
+
+    const handleSaveAdjusted = (adjustedDataUrl: string) => {
+        onChange(adjustedDataUrl);
+        showToast("Logo size updated", "success");
     };
 
     return (
@@ -71,7 +101,7 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
             <div
                 onClick={handleClick}
                 className={`${value ? "bg-white dark:bg-surface-900 border-primary-500 shadow-xl shadow-primary-500/5" : "bg-gradient-to-br from-primary-50/50 to-white dark:from-primary-950/40 dark:to-surface-900 border-primary-100 dark:border-primary-800 hover:border-primary-300"
-                    } border-2 border-dashed rounded-[2.5rem] p-8 flex flex-col items-center justify-center gap-4 text-center cursor-pointer active:scale-[0.98] transition-all duration-300 group relative`}
+                    } border-2 border-dashed rounded-[2.5rem] p-6 flex flex-col items-center justify-center gap-4 text-center cursor-pointer active:scale-[0.99] transition-all duration-300 group relative`}
             >
                 <input
                     type="file"
@@ -81,23 +111,52 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
                     accept="image/*"
                 />
 
-                {value ? (
-                    <div className="relative group/image">
-                        <BrandLogo
-                            src={value}
-                            businessName={businessName}
-                            size={96}
-                            className="bg-white dark:bg-surface-800 p-2"
-                        />
-                        <button
-                            onClick={handleRemoveClick}
-                            className="absolute -top-3 -right-3 bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-red-500 p-2 rounded-full shadow-xl hover:bg-red-50 dark:hover:bg-red-950/50 transition-all opacity-0 group-hover/image:opacity-100 scale-90 group-hover/image:scale-100"
-                        >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                <line x1="18" y1="6" x2="6" y2="18" />
-                                <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                        </button>
+                {isProcessing ? (
+                    <div className="w-20 h-20 rounded-full bg-primary-50 dark:bg-primary-950/50 flex flex-col items-center justify-center gap-2 text-primary-500 animate-pulse">
+                        <Loader2 size={28} className="animate-spin" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider">Optimizing...</span>
+                    </div>
+                ) : value ? (
+                    <div className="flex flex-col items-center gap-3">
+                        <div className="relative group/image">
+                            <BrandLogo
+                                src={value}
+                                businessName={businessName}
+                                size={96}
+                                className="bg-white dark:bg-surface-800 p-2 shadow-sm rounded-2xl"
+                            />
+                            <button
+                                type="button"
+                                onClick={handleRemoveClick}
+                                className="absolute -top-2.5 -right-2.5 bg-white dark:bg-surface-800 border border-surface-200 dark:border-surface-700 text-red-500 p-1.5 rounded-full shadow-lg hover:bg-red-50 dark:hover:bg-red-950/50 transition-all active:scale-95"
+                                title="Remove logo"
+                                aria-label="Remove logo"
+                            >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                                    <line x1="18" y1="6" x2="6" y2="18" />
+                                    <line x1="6" y1="6" x2="18" y2="18" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        {/* Interactive adjustment action pill */}
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={handleOpenAdjuster}
+                                className="px-3 py-1.5 bg-primary-50 hover:bg-primary-100 dark:bg-primary-950/60 dark:hover:bg-primary-900/60 text-primary-600 dark:text-primary-300 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm active:scale-95 border border-primary-200/60 dark:border-primary-800/60"
+                            >
+                                <SlidersHorizontal size={13} />
+                                Adjust Size
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleClick}
+                                className="px-3 py-1.5 bg-surface-100 hover:bg-surface-200 dark:bg-surface-800 dark:hover:bg-surface-700 text-surface-600 dark:text-surface-300 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all active:scale-95"
+                            >
+                                Replace
+                            </button>
+                        </div>
                     </div>
                 ) : (
                     <div className="w-16 h-16 bg-gradient-to-br from-primary-100 to-primary-50 dark:from-primary-950/60 dark:to-primary-900/40 rounded-full flex items-center justify-center text-primary-600 dark:text-primary-400 shadow-inner group-hover:scale-110 transition-transform duration-500">
@@ -111,8 +170,8 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
 
                 <div className="flex flex-col gap-1">
                     <h4 className="font-black text-surface-900 dark:text-surface-50 text-base tracking-tight">{label}</h4>
-                    <p className="text-[10px] text-surface-400 dark:text-surface-500 font-bold uppercase tracking-[0.2em] max-w-[180px] mx-auto leading-relaxed">
-                        {value ? "Tap box to change logo" : "Upload your brand logo"}
+                    <p className="text-[10px] text-surface-400 dark:text-surface-500 font-bold uppercase tracking-[0.2em] max-w-[200px] mx-auto leading-relaxed">
+                        {value ? "Tap to change or resize logo" : "Upload & customize logo scale"}
                     </p>
                 </div>
             </div>
@@ -133,6 +192,17 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
                 </Link>
             )}
 
+            {/* Interactive Logo Adjuster Modal */}
+            {adjustSource && (
+                <LogoAdjustModal
+                    isOpen={isAdjustModalOpen}
+                    onClose={() => setIsAdjustModalOpen(false)}
+                    imageSrc={adjustSource}
+                    businessName={businessName}
+                    onSave={handleSaveAdjusted}
+                />
+            )}
+
             {/* Delete Logo Confirmation Modal */}
             <Modal
                 isOpen={isConfirmRemoveOpen}
@@ -140,7 +210,7 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
                 title="Remove Business Logo?"
             >
                 <div className="flex flex-col gap-4">
-                    <div className="flex items-center gap-3 p-3 bg-red-50 text-red-700 rounded-xl">
+                    <div className="flex items-center gap-3 p-3 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-400 rounded-xl">
                         <AlertTriangle size={24} className="shrink-0" />
                         <p className="text-xs font-semibold">
                             Are you sure you want to remove your business logo? This will remove your branding from newly generated documents.
@@ -151,7 +221,7 @@ export const LogoUpload = ({ value, onChange, label = "Business Logo" }: LogoUpl
                         <button
                             type="button"
                             onClick={() => setIsConfirmRemoveOpen(false)}
-                            className="flex-1 py-3 bg-surface-100 text-surface-700 font-bold rounded-xl active:scale-95 transition-all text-xs"
+                            className="flex-1 py-3 bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 font-bold rounded-xl active:scale-95 transition-all text-xs"
                         >
                             Cancel
                         </button>
