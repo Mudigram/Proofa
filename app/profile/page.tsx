@@ -8,6 +8,7 @@ import Link from "next/link";
 import { User, Users, LogOut, ChevronRight, Crown, Settings, WalletCards, ShieldCheck, HelpCircle, MessageCircle, CheckCircle2, Copy, Check, Moon } from "lucide-react";
 import Image from "next/image";
 import { Modal } from "@/components/ui/Modal";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import CustomerCareModal from "@/components/CustomerCareModal";
 import { useToast } from "@/components/ui/Toast";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -149,9 +150,18 @@ export default function ProfilePage() {
             >
                 {/* User / Business Card */}
                 <div className="bg-white dark:bg-surface-900 rounded-2xl p-5 border border-surface-200/60 dark:border-surface-800 shadow-sm flex items-center gap-4 relative overflow-hidden">
-                    <div className="w-14 h-14 bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 rounded-xl flex items-center justify-center shrink-0 font-bold text-xl">
-                        {profile?.businessName?.[0]?.toUpperCase() || profile?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || <User size={22} aria-hidden="true" />}
-                    </div>
+                    {isPro && profile?.logoUrl ? (
+                        <BrandLogo
+                            src={profile.logoUrl}
+                            businessName={profile?.businessName || profile?.name || "Business"}
+                            size={56}
+                            className="rounded-xl shrink-0 shadow-sm"
+                        />
+                    ) : (
+                        <div className="w-14 h-14 bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 rounded-xl flex items-center justify-center shrink-0 font-bold text-xl">
+                            {profile?.businessName?.[0]?.toUpperCase() || profile?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || <User size={22} aria-hidden="true" />}
+                        </div>
+                    )}
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
                             <h2 className="text-base font-bold text-surface-900 dark:text-surface-50 truncate">

@@ -5,7 +5,9 @@
   "scripts": {
     "start": "remotion preview src/index.ts",
     "build": "remotion render ProofaLaunch out/proofa-launch.mp4 --codec=h264",
-    "still": "remotion still ProofaLaunch"
+    "build:reel": "remotion render ProofaStageshowReel out/proofa-reel-45k.mp4 --codec=h264",
+    "still": "remotion still ProofaLaunch",
+    "still:reel": "remotion still ProofaStageshowReel out/still-reel.jpeg --frame=320"
   },
   "dependencies": {
     "@remotion/cli": "4.0.535",
