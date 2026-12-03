@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { sendEmail, getBroadcastEmailHtml } from "@/lib/email";
 import { requireAdmin } from "@/lib/admin-auth";
+import {
+  getUnsubscribeUrl,
+  isEmailUnsubscribed,
+} from "@/lib/email-unsubscribe";
 
 export async function POST(req: Request) {
   try {
@@ -17,39 +21,79 @@ export async function POST(req: Request) {
       );
     }
 
-    const html = getBroadcastEmailHtml({
-      title: subject,
-      message,
-      actionText,
-      actionUrl,
-    });
+    const recipients = (Array.isArray(to) ? to : [to])
+      .map((r) => String(r).trim())
+      .filter((r) => r && r.includes("@"));
 
-    const recipients = Array.isArray(to) ? to : [to];
+    if (recipients.length === 0) {
+      return NextResponse.json(
+        { error: "No valid recipient email addresses provided" },
+        { status: 400 }
+      );
+    }
 
-    // Individual dispatch protects customer privacy (no exposed group CC headers)
+    // Individual dispatch protects customer privacy and attaches each user's signed unsubscribe link
     if (recipients.length > 1) {
       const results = [];
-      for (const recipient of recipients) {
-        const cleanEmail = recipient.trim();
-        if (!cleanEmail || !cleanEmail.includes("@")) continue;
+      let skippedUnsubscribedCount = 0;
+
+      for (const cleanEmail of recipients) {
+        if (await isEmailUnsubscribed(cleanEmail)) {
+          skippedUnsubscribedCount++;
+          continue;
+        }
+
+        const unsubscribeUrl = getUnsubscribeUrl(cleanEmail);
+        const html = await getBroadcastEmailHtml({
+          title: subject,
+          message,
+          actionText,
+          actionUrl,
+          unsubscribeUrl,
+        });
+
         const res = await sendEmail({
           to: cleanEmail,
           subject,
           html,
+          unsubscribeUrl,
         });
         results.push(res);
       }
+
       return NextResponse.json({
         success: true,
         sentCount: results.filter((r) => r.success).length,
+        skippedUnsubscribedCount,
         total: recipients.length,
       });
     }
 
+    const singleRecipient = recipients[0];
+    if (await isEmailUnsubscribed(singleRecipient)) {
+      return NextResponse.json(
+        {
+          error: `${singleRecipient} has unsubscribed from broadcast emails.`,
+          skippedUnsubscribedCount: 1,
+        },
+        { status: 400 }
+      );
+    }
+
+    const unsubscribeUrl = getUnsubscribeUrl(singleRecipient);
+    const html = await getBroadcastEmailHtml({
+      title: subject,
+      message,
+      actionText,
+      actionUrl,
+      unsubscribeUrl,
+    });
+
     const result = await sendEmail({
-      to: recipients[0].trim(),
+      to: singleRecipient,
       subject,
       html,
+      unsubscribeUrl,
     });
 
     if (!result.success) {

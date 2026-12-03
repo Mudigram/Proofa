@@ -106,7 +106,13 @@ export default function AdminPage() {
     const [sendlyMessage, setSendlyMessage] = useState(
         "Hi there,\n\nI noticed you recently started using Proofa to issue receipts for your business. I'm checking in personally to see how everything is going.\n\nAre you having any trouble sending receipts or saving your bank account details? If there's any feature you'd love to see next, just hit reply directly.\n\nBest,\nProofa Team"
     );
+    const [sendlyActionText, setSendlyActionText] = useState("Open Proofa App →");
+    const [sendlyActionUrl, setSendlyActionUrl] = useState("https://www.proofa.ng");
     const [isSendingEmail, setIsSendingEmail] = useState(false);
+    const [showEmailPreview, setShowEmailPreview] = useState(true);
+    const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
+    const [emailPreviewHtml, setEmailPreviewHtml] = useState("");
+    const [isLoadingPreview, setIsLoadingPreview] = useState(false);
 
     // Inbound Mailbox State
     interface InboundItem {
@@ -167,13 +173,15 @@ export default function AdminPage() {
                     to: recipients.length === 1 ? recipients[0] : recipients,
                     subject: sendlySubject.trim(),
                     message: sendlyMessage.trim(),
-                    actionText: "Open Proofa App",
-                    actionUrl: "https://www.proofa.ng",
+                    actionText: sendlyActionText.trim() || undefined,
+                    actionUrl: sendlyActionUrl.trim() || undefined,
                 }),
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                showToast(`Email successfully dispatched via Sendly to ${recipients.length} recipient(s)!`, "success");
+                const sentCount = typeof data.sentCount === "number" ? data.sentCount : recipients.length;
+                const skipped = data.skippedUnsubscribedCount ? ` (${data.skippedUnsubscribedCount} unsubscribed skipped)` : "";
+                showToast(`Email successfully dispatched via Sendly to ${sentCount} recipient(s)${skipped}!`, "success");
             } else {
                 showToast(data.error || "Failed to dispatch email via Sendly", "error");
             }
@@ -183,6 +191,45 @@ export default function AdminPage() {
             setIsSendingEmail(false);
         }
     };
+
+    useEffect(() => {
+        if (!isAuthenticated || !adminKey || !showEmailPreview) return;
+
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            setIsLoadingPreview(true);
+            try {
+                const firstRecipient = sendlyTo.split(",")[0]?.trim();
+                const res = await fetch("/api/admin/email/preview", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "x-admin-key": adminKey,
+                    },
+                    body: JSON.stringify({
+                        subject: sendlySubject.trim(),
+                        message: sendlyMessage,
+                        actionText: sendlyActionText.trim() || undefined,
+                        actionUrl: sendlyActionUrl.trim() || undefined,
+                        previewEmail: firstRecipient && firstRecipient.includes("@") ? firstRecipient : undefined,
+                    }),
+                });
+                const data = await res.json();
+                if (!cancelled && res.ok && data.html) {
+                    setEmailPreviewHtml(data.html);
+                }
+            } catch {
+                // Ignore transient preview errors while typing
+            } finally {
+                if (!cancelled) setIsLoadingPreview(false);
+            }
+        }, 250);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [isAuthenticated, adminKey, showEmailPreview, sendlySubject, sendlyMessage, sendlyActionText, sendlyActionUrl, sendlyTo]);
 
     // ── Data Fetching ────────────────────────────────────────────────────────
     const fetchData = useCallback(async (key: string) => {
@@ -1396,6 +1443,8 @@ export default function AdminPage() {
                                             setSendlyMessage(
                                                 "Hi there,\n\nThank you for trying out Proofa for your business! I'm reaching out directly from Proofa HQ to see how your experience has been.\n\nMost sellers who join Proofa tell us the same thing:\n\"Typing out my bank account number and order details in WhatsApp DM was taking too much time, and customers kept asking for receipts.\"\n\nWith Proofa, you can generate an official receipt in under 30 seconds:\n1. Tap 'Receipt' or 'Invoice' at https://www.proofa.ng/receipt\n2. Enter your customer's name and items\n3. Tap 'Share to WhatsApp'\n\nPro-tip: If you haven't yet, save your bank details in your Bank Vault (under Profile). Once saved, your bank details appear automatically on every bill you create—no retyping required!\n\nHave you had a chance to send your first receipt to a customer yet?\n\nIf you ran into any confusion or there's a feature you wish we had, simply reply to this email. I read and respond to every seller personally.\n\nWishing you great sales this week,\nTolani\nFounder, Proofa HQ\nhttps://www.proofa.ng"
                                             );
+                                            setSendlyActionText("Create Your First Receipt →");
+                                            setSendlyActionUrl("https://www.proofa.ng/receipt");
                                             showToast(`Loaded Free User Activation preset (${freeEmails.length} free users attached)`, "info");
                                         }}
                                         className="text-[10px] font-mono border border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 px-2.5 py-1.5 rounded text-emerald-800 dark:text-emerald-300 font-bold transition-colors"
@@ -1410,6 +1459,8 @@ export default function AdminPage() {
                                             setSendlyMessage(
                                                 "Hi there,\n\nWe noticed you've been actively issuing receipts on Proofa! Your business looks much more official.\n\nDid you know you can completely remove the 'Made with Proofa' watermark and feature your official business logo at the top of every document?\n\nWith Proofa Pro (₦2,500/month or ₦25,000/year):\n• Remove all watermarks permanently\n• Upload your custom logo & brand colors\n• Export in high-definition (2×) for WhatsApp\n• Save unlimited bank accounts in your vault\n\nYou can upgrade in 1 click here:\nhttps://www.proofa.ng/pricing\n\nKeep up the great sales!\nProofa Team"
                                             );
+                                            setSendlyActionText("Upgrade to Look More Pro →");
+                                            setSendlyActionUrl("https://www.proofa.ng/pricing");
                                             showToast("Loaded Pro Upgrade Nudge preset", "info");
                                         }}
                                         className="text-[10px] font-mono border border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 px-2.5 py-1.5 rounded text-amber-800 dark:text-amber-300 font-bold transition-colors"
@@ -1424,6 +1475,8 @@ export default function AdminPage() {
                                             setSendlyMessage(
                                                 "Hi there,\n\nI noticed you signed up for Proofa recently for your business. I'm the founder and I personally check in with our sellers.\n\nAre you having any trouble sending receipts or saving your bank account details? If there's any feature or custom invoice layout you wish Proofa had, just hit reply directly to this email.\n\nBest,\nTolani\nFounder, Proofa HQ\nhttps://www.proofa.ng"
                                             );
+                                            setSendlyActionText("Open Proofa App →");
+                                            setSendlyActionUrl("https://www.proofa.ng");
                                             showToast("Loaded Founder Check-In preset", "info");
                                         }}
                                         className="text-[10px] font-mono border border-blue-300 dark:border-blue-700 bg-blue-50/50 dark:bg-blue-950/30 hover:bg-blue-100 dark:hover:bg-blue-900/40 px-2.5 py-1.5 rounded text-blue-800 dark:text-blue-300 font-bold transition-colors"
@@ -1438,6 +1491,8 @@ export default function AdminPage() {
                                             setSendlyMessage(
                                                 "Hi there,\n\nI noticed it's been a little while since you logged into Proofa. Running a business is busy, and we want to make sure your receipt and invoicing workflow is completely frictionless.\n\nWe've recently rolled out instant WhatsApp exports, faster bank vault auto-filling, and order summaries.\n\nIs there anything holding you back or any confusion you ran into? Reply directly to this note or message our customer care team on WhatsApp at 08050826536—we're here to help you get set up in 2 minutes.\n\nBest regards,\nProofa Team\nhttps://www.proofa.ng"
                                             );
+                                            setSendlyActionText("Generate a Receipt Now →");
+                                            setSendlyActionUrl("https://www.proofa.ng/receipt");
                                             showToast("Loaded Inactive User Win-Back preset", "info");
                                         }}
                                         className="text-[10px] font-mono border border-purple-300 dark:border-purple-700 bg-purple-50/50 dark:bg-purple-950/30 hover:bg-purple-100 dark:hover:bg-purple-900/40 px-2.5 py-1.5 rounded text-purple-800 dark:text-purple-300 font-bold transition-colors"
@@ -1452,6 +1507,8 @@ export default function AdminPage() {
                                             setSendlyMessage(
                                                 "Hi there,\n\nWe noticed you've been actively issuing receipts and invoices on Proofa for your business sales. We love seeing businesses like yours grow!\n\nAs a high-volume seller, we would love to offer you a free concierge setup session. If you have your official logo or custom colors, reply with them attached and our design team will optimize your template for free.\n\nYou can also reach our founder directly on WhatsApp at 08050826536 whenever you need instant assistance.\n\nKeep up the wonderful momentum!\nProofa HQ\nhttps://www.proofa.ng"
                                             );
+                                            setSendlyActionText("Open Proofa App →");
+                                            setSendlyActionUrl("https://www.proofa.ng");
                                             showToast("Loaded High-Volume VIP Concierge preset", "info");
                                         }}
                                         className="text-[10px] font-mono border border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 px-2.5 py-1.5 rounded text-indigo-800 dark:text-indigo-300 font-bold transition-colors"
@@ -1465,6 +1522,8 @@ export default function AdminPage() {
                                             setSendlyTo("");
                                             setSendlySubject("");
                                             setSendlyMessage("");
+                                            setSendlyActionText("");
+                                            setSendlyActionUrl("");
                                             showToast("Composer cleared", "info");
                                         }}
                                         className="text-[10px] font-mono border border-[#EAEAEA] dark:border-[#262626] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30 dark:hover:text-red-400 px-2.5 py-1.5 rounded text-[#787774] transition-colors"
@@ -1490,11 +1549,117 @@ export default function AdminPage() {
                                         EMAIL MESSAGE BODY (PLAIN TEXT / MARKDOWN)
                                     </label>
                                     <textarea
-                                        rows={5}
+                                        rows={12}
+                                        wrap="soft"
                                         value={sendlyMessage}
                                         onChange={(e) => setSendlyMessage(e.target.value)}
-                                        className="w-full text-xs font-mono p-3 rounded border border-[#EAEAEA] dark:border-[#262626] bg-[#FBFBFA] dark:bg-[#181818] text-[#111] dark:text-white focus:outline-none focus:border-[#e8590c]"
+                                        className="w-full min-h-[260px] resize-y whitespace-pre-wrap break-words overflow-x-hidden text-xs font-mono leading-relaxed p-3.5 rounded border border-[#EAEAEA] dark:border-[#262626] bg-[#FBFBFA] dark:bg-[#181818] text-[#111] dark:text-white focus:outline-none focus:border-[#e8590c]"
                                     />
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="font-mono text-[10px] text-[#787774] uppercase block mb-1">
+                                            CTA BUTTON TEXT (OPTIONAL)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={sendlyActionText}
+                                            onChange={(e) => setSendlyActionText(e.target.value)}
+                                            placeholder="Create Your First Receipt →"
+                                            className="w-full text-xs font-mono p-2.5 rounded border border-[#EAEAEA] dark:border-[#262626] bg-[#FBFBFA] dark:bg-[#181818] text-[#111] dark:text-white focus:outline-none focus:border-[#e8590c]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="font-mono text-[10px] text-[#787774] uppercase block mb-1">
+                                            CTA BUTTON URL (OPTIONAL)
+                                        </label>
+                                        <input
+                                            type="url"
+                                            value={sendlyActionUrl}
+                                            onChange={(e) => setSendlyActionUrl(e.target.value)}
+                                            placeholder="https://www.proofa.ng/receipt"
+                                            className="w-full text-xs font-mono p-2.5 rounded border border-[#EAEAEA] dark:border-[#262626] bg-[#FBFBFA] dark:bg-[#181818] text-[#111] dark:text-white focus:outline-none focus:border-[#e8590c]"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Live Email Preview */}
+                                <div className="border border-[#EAEAEA] dark:border-[#262626] rounded-lg overflow-hidden bg-[#FBFBFA] dark:bg-[#101010]">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#EAEAEA] dark:border-[#262626] bg-white dark:bg-[#141414]">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono text-[10px] font-bold uppercase text-[#111] dark:text-white">
+                                                LIVE EMAIL PREVIEW
+                                            </span>
+                                            {isLoadingPreview && (
+                                                <span className="font-mono text-[10px] text-[#e8590c]">
+                                                    Updating...
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            {showEmailPreview && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewViewport("desktop")}
+                                                        className={`text-[10px] font-mono px-2 py-1 rounded border transition-colors ${
+                                                            previewViewport === "desktop"
+                                                                ? "bg-[#111] text-white border-[#111] dark:bg-white dark:text-[#111] dark:border-white font-bold"
+                                                                : "border-[#EAEAEA] dark:border-[#262626] text-[#787774]"
+                                                        }`}
+                                                    >
+                                                        DESKTOP
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewViewport("mobile")}
+                                                        className={`text-[10px] font-mono px-2 py-1 rounded border transition-colors ${
+                                                            previewViewport === "mobile"
+                                                                ? "bg-[#111] text-white border-[#111] dark:bg-white dark:text-[#111] dark:border-white font-bold"
+                                                                : "border-[#EAEAEA] dark:border-[#262626] text-[#787774]"
+                                                        }`}
+                                                    >
+                                                        MOBILE
+                                                    </button>
+                                                </>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowEmailPreview((v) => !v)}
+                                                className="text-[10px] font-mono px-2.5 py-1 rounded border border-[#EAEAEA] dark:border-[#262626] text-[#787774] hover:text-[#111] dark:hover:text-white transition-colors"
+                                            >
+                                                {showEmailPreview ? "HIDE PREVIEW" : "SHOW PREVIEW"}
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {showEmailPreview && (
+                                        <div className="p-4 flex justify-center bg-[#F4F4F5] dark:bg-[#0D0D0D]">
+                                            <div
+                                                className={`w-full transition-all duration-200 bg-white rounded-lg border border-[#EAEAEA] overflow-hidden shadow-sm ${
+                                                    previewViewport === "mobile" ? "max-w-[375px]" : "max-w-[640px]"
+                                                }`}
+                                            >
+                                                <div className="px-3 py-2 border-b border-[#F0F0F0] bg-[#FAFAFA] text-[11px] font-mono text-[#52525B] truncate">
+                                                    <span className="font-bold text-[#111]">Subject:</span>{" "}
+                                                    {sendlySubject || "(No subject)"}
+                                                </div>
+                                                {emailPreviewHtml ? (
+                                                    <iframe
+                                                        title="Proofa Email Preview"
+                                                        srcDoc={emailPreviewHtml}
+                                                        sandbox="allow-same-origin"
+                                                        className="w-full h-[540px] border-0 bg-[#fafafa]"
+                                                    />
+                                                ) : (
+                                                    <div className="h-[240px] flex items-center justify-center text-xs font-mono text-[#787774]">
+                                                        Rendering email preview...
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <button
